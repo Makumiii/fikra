@@ -1,5 +1,6 @@
 import { marked } from "marked";
 import sanitizeHtml from "sanitize-html";
+import { decodeEntities } from "./text";
 
 marked.setOptions({ gfm: true, breaks: true });
 
@@ -16,8 +17,8 @@ export function sanitizeArticleHtml(html: string) {
 
 export function articleText(html: string) {
   const withBreaks = html.replace(/<br\s*\/?>/gi, " ").replace(/<\/(?:p|h[2-4]|li|blockquote|pre)>/gi, " ");
-  return sanitizeHtml(withBreaks, { allowedTags: [], allowedAttributes: {}, allowedSchemes: ["http", "https", "mailto"] })
-    .replace(/&nbsp;/gi, " ")
+  // sanitize-html re-encodes text (`&` -> `&amp;`), so decode it: this is plain text, not markup.
+  return decodeEntities(sanitizeHtml(withBreaks, { allowedTags: [], allowedAttributes: {}, allowedSchemes: ["http", "https", "mailto"] }))
     .replace(/\s+/g, " ")
     .trim();
 }
