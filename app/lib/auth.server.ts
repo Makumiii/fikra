@@ -61,3 +61,15 @@ export function assertSameOrigin(request: Request) {
   if (request.headers.get("Sec-Fetch-Site") === "same-origin") return;
   throw new Response("Request origin required", { status: 403 });
 }
+
+/**
+ * Sign-in responses must not reveal whether an email belongs to an account (and in
+ * particular which address is the owner's). Callers return the same body for every
+ * outcome; this pads each response to a fixed floor plus jitter so the extra work done
+ * for a real account (DB writes, queueing the email) is not visible as a timing difference.
+ */
+export async function uniformAuthDelay(startedAt: number, floorMs = 1200) {
+  const jitter = crypto.getRandomValues(new Uint32Array(1))[0] % 250;
+  const remaining = floorMs + jitter - (Date.now() - startedAt);
+  if (remaining > 0) await new Promise((resolve) => setTimeout(resolve, remaining));
+}

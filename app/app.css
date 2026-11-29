@@ -84,6 +84,8 @@ button { color: inherit; }
 .auth-kicker { display: block; color: var(--accent); font-size: 11px; font-weight: 800; letter-spacing: .11em; text-transform: uppercase; }
 .auth-page .page-heading h1 { margin-top: 9px; }
 .auth-success p { max-width: 520px; line-height: 1.5; }
+.auth-success .auth-hint { margin-top: -4px; color: var(--muted); font-size: 13px; }
+.auth-success .auth-hint a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
 .form-switch { margin: 14px 2px 0; color: var(--muted); font-size: 13px; text-align: center; }
 .form-switch a { color: var(--accent); font-weight: 700; }
 .auth-choice { display: flex; flex-wrap: wrap; align-items: center; gap: 9px; }

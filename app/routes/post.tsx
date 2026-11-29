@@ -14,7 +14,7 @@ import { PostCard } from "../components/post-card";
 import { EmojiKeyboard } from "../components/emoji-keyboard";
 import { Avatar } from "../components/avatar";
 import { REACTIONS } from "../lib/models";
-import { decodeEntities, plainText } from "../lib/text";
+import { decodeEntities, plainText, truncate } from "../lib/text";
 import { normalizeAvatarStyle } from "../lib/avatar";
 import { getProfile } from "../lib/db.server";
 import { getSiteSettings } from "../lib/site.server";
@@ -96,8 +96,8 @@ export function meta({ loaderData }: Route.MetaArgs) {
   // Meta content is escaped by React, so it must be plain decoded text: HTML bodies and
   // entity-encoded excerpts would otherwise show up as `<p>` / `&amp;amp;` in share cards.
   const bodyText = post.bodyFormat === "html" ? plainText(post.body) : post.body;
-  const title = decodeEntities(post.seoTitle || post.title || `${bodyText.slice(0, 55)} | ${loaderData.site.siteName}`);
-  const description = decodeEntities(post.seoDescription || post.excerpt || bodyText.slice(0, 160));
+  const title = decodeEntities(post.seoTitle || post.title || `${truncate(decodeEntities(bodyText), 60)} | ${loaderData.site.siteName}`);
+  const description = truncate(decodeEntities(post.seoDescription || post.excerpt || bodyText), 160);
   const url = post.canonicalUrl || `${loaderData.siteUrl}/post/${post.id}`;
   const author = loaderData.profile.displayName;
   return [{ title }, { name: "description", content: description }, { property: "og:title", content: title }, { property: "og:description", content: description }, { property: "og:type", content: post.kind === "article" ? "article" : "website" }, { property: "og:url", content: url }, { property: "og:image", content: `${loaderData.siteUrl}/og/${post.id}.png` }, { name: "twitter:card", content: "summary_large_image" }, { tagName: "link", rel: "canonical", href: url }, { "script:ld+json": post.kind === "article" ? { "@context": "https://schema.org", "@type": "BlogPosting", headline: post.title ? decodeEntities(post.title) : title, description, datePublished: new Date(post.publishedAt * 1000).toISOString(), author: { "@type": "Person", name: author, url: `${loaderData.siteUrl}/about` }, mainEntityOfPage: url } : { "@context": "https://schema.org", "@type": "SocialMediaPosting", headline: title, datePublished: new Date(post.publishedAt * 1000).toISOString(), author: { "@type": "Person", name: author } } }];

@@ -24,3 +24,19 @@ export function plainText(html: string) {
       .replace(/<[^>]*>/g, ""),
   ).replace(/\s+/g, " ").trim();
 }
+
+/**
+ * Shortens text to at most `max` characters without cutting a word in half, appending "…".
+ * Falls back to a hard cut only when a single word is longer than most of the budget.
+ */
+export function truncate(text: string, max: number) {
+  const value = text.replace(/\s+/g, " ").trim();
+  if (value.length <= max) return value;
+  const budget = max - 1; // room for the ellipsis
+  const slice = value.slice(0, budget + 1);
+  const lastSpace = slice.lastIndexOf(" ");
+  // Hard-cut by code point so an emoji or other astral character is never split in half.
+  let cut = lastSpace >= budget * 0.6 ? slice.slice(0, lastSpace) : "";
+  if (!cut) for (const character of value) { if (cut.length + character.length > budget) break; cut += character; }
+  return `${cut.replace(/[\s.,;:!?\-–—(]+$/, "")}…`;
+}

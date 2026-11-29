@@ -2,7 +2,7 @@ import { env } from "cloudflare:workers";
 import { ImageResponse } from "workers-og";
 import type { ReactNode } from "react";
 import type { Route } from "./+types/og-image";
-import { decodeEntities, plainText } from "../lib/text";
+import { decodeEntities, plainText, truncate } from "../lib/text";
 
 // workers-og's HTML-string parser passes text through without decoding entities, so escaped
 // characters (`&#39;`, `&amp;`, `&nbsp;`) render literally. Build the element tree directly instead:
@@ -24,10 +24,10 @@ export async function loader({ params }: Route.LoaderArgs) {
   if (params.postId !== "home") {
     const post = await env.DB.prepare("SELECT title, body, body_format, kind FROM posts WHERE id = ? AND status = 'published'").bind(params.postId).first<{ title: string | null; body: string; body_format: string | null; kind: string }>();
     if (!post) throw new Response("Not found", { status: 404 });
-    title = post.title || (post.body_format === "html" ? plainText(post.body) : post.body).slice(0, 150);
+    title = post.title || (post.body_format === "html" ? plainText(post.body) : post.body);
     label = post.kind === "article" ? "ARTICLE" : "POST";
   }
-  title = decodeEntities(title).replace(/\s+/g, " ").trim();
+  title = truncate(decodeEntities(title), 150);
   const nbsp = "\u00a0\u00a0";
   const element = el("div", { width: 1200, height: 630, display: "flex", flexDirection: "column", justifyContent: "space-between", background: "#111416", color: "#f4f4ef", padding: 64, fontFamily: "sans-serif" },
     el("p", { fontSize: 24, fontWeight: 800, letterSpacing: ".12em", color: "#8f9cf4", margin: 0 }, label),

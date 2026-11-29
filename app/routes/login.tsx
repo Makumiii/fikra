@@ -3,7 +3,7 @@ import { data, Form, Link, useNavigation } from "react-router";
 import { EnvelopeSimple, LockKey } from "@phosphor-icons/react";
 
 import type { Route } from "./+types/login";
-import { assertSameOrigin, normalizeEmail } from "../lib/auth.server";
+import { assertSameOrigin, normalizeEmail, uniformAuthDelay } from "../lib/auth.server";
 import { createBetterAuth } from "../lib/better-auth.server";
 import { rateLimit, rateLimitSubject } from "../lib/rate-limit.server";
 
@@ -29,29 +29,30 @@ export async function action({ request }: Route.ActionArgs) {
   }
   await rateLimitSubject(email, "magic-link-email", 3, 15 * 60);
 
+  // From here on every outcome returns the same response after the same delay, so the form
+  // cannot be used to probe which addresses have accounts (or which one is the owner's).
+  const startedAt = Date.now();
   const user = await env.DB.prepare("SELECT id,email,handle,status FROM users WHERE email = ?")
     .bind(email)
     .first<{ id: string; email: string; handle: string; status: string }>();
-  if (!user || !["pending", "active"].includes(user.status)) {
-    return { ok: false as const, error: "No active account uses that email yet. New here? Subscribe first." };
+  if (user && ["pending", "active"].includes(user.status)) {
+    try {
+      await createBetterAuth(env).api.signInMagicLink({
+        headers: request.headers,
+        body: {
+          email,
+          name: user.handle,
+          callbackURL: "/auth/complete",
+          errorCallbackURL: "/auth/complete",
+          metadata: { domainUserId: user.id, handle: user.handle, requestId: crypto.randomUUID() },
+        },
+      });
+    } catch (error) {
+      console.error(JSON.stringify({ event: "login_magic_link_request_failed", userId: user.id, error: String(error) }));
+    }
   }
-
-  try {
-    await createBetterAuth(env).api.signInMagicLink({
-      headers: request.headers,
-      body: {
-        email,
-        name: user.handle,
-        callbackURL: "/auth/complete",
-        errorCallbackURL: "/auth/complete",
-        metadata: { domainUserId: user.id, handle: user.handle, requestId: crypto.randomUUID() },
-      },
-    });
-    return { ok: true as const };
-  } catch (error) {
-    console.error(JSON.stringify({ event: "login_magic_link_request_failed", userId: user.id, error: String(error) }));
-    return data({ ok: false as const, error: "We could not send that link. Please try again shortly." }, { status: 503 });
-  }
+  await uniformAuthDelay(startedAt);
+  return { ok: true as const };
 }
 
 export default function Login({ actionData }: Route.ComponentProps) {
@@ -61,7 +62,8 @@ export default function Login({ actionData }: Route.ComponentProps) {
     return <div className="page-panel centered auth-success">
       <div className="success-orb"><EnvelopeSimple size={30} weight="fill" /></div>
       <h1>Check your inbox.</h1>
-      <p>Sending the link does not sign you in yet. Click the newest link in your email to finish. Owner links open your publishing controls automatically.</p>
+      <p>If that email belongs to an account, a sign-in link is on its way. It expires in 15 minutes, so click the newest one.</p>
+      <p className="auth-hint">Nothing after a few minutes? Check the address and <Link to="/login" reloadDocument>try again</Link>.</p>
       <Link className="soft-button" to="/">Back to the timeline</Link>
     </div>;
   }

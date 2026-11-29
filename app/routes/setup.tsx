@@ -6,7 +6,7 @@ import { useState } from "react";
 import type { Route } from "./+types/setup";
 import { AvatarPicker } from "../components/avatar-picker";
 import { BannerPicker } from "../components/banner-picker";
-import { assertSameOrigin, currentViewer, normalizeEmail, normalizeHandle, validHandle } from "../lib/auth.server";
+import { assertSameOrigin, currentViewer, normalizeEmail, normalizeHandle, uniformAuthDelay, validHandle } from "../lib/auth.server";
 import { createBetterAuth } from "../lib/better-auth.server";
 import { isAvatarSeed, isAvatarStyle, isBannerSeed, isBannerStyle, storeDicebearAvatar, storeDicebearBanner } from "../lib/avatar.server";
 import type { AvatarStyle } from "../lib/avatar";
@@ -47,8 +47,12 @@ export async function action({ request }: Route.ActionArgs) {
     if (!emailPattern.test(email) || email.length > 254) {
       return data({ ok: false as const, error: "Enter the owner email configured for this Worker." }, { status: 400 });
     }
+    // Never confirm or deny the owner address: a wrong email gets the same "check your
+    // inbox" response, after the same delay, as the right one.
+    const startedAt = Date.now();
     if (!env.OWNER_EMAIL || email !== normalizeEmail(env.OWNER_EMAIL)) {
-      return data({ ok: false as const, error: "That email is not the configured owner email." }, { status: 403 });
+      await uniformAuthDelay(startedAt);
+      return { ok: true as const, sent: true as const };
     }
     const existing = await env.DB.prepare("SELECT id FROM users WHERE email = ?").bind(email).first<{ id: string }>();
     const userId = existing?.id || crypto.randomUUID();
@@ -73,11 +77,11 @@ export async function action({ request }: Route.ActionArgs) {
           metadata: { domainUserId: userId, handle: "owner", requestId: crypto.randomUUID() },
         },
       });
-      return { ok: true as const, sent: true as const };
     } catch (error) {
       console.error(JSON.stringify({ event: "setup_owner_link_failed", error: error instanceof Error ? error.message : String(error) }));
-      return data({ ok: false as const, error: "The sign-in link could not be sent. Check your email transport and try again." }, { status: 503 });
     }
+    await uniformAuthDelay(startedAt);
+    return { ok: true as const, sent: true as const };
   }
 
   if (intent === "complete-setup") {
@@ -139,7 +143,7 @@ export default function Setup({ loaderData, actionData }: Route.ComponentProps) 
     {!ownerReady ? <section className="setup-intro">
       <h1>Make this timeline yours.</h1>
       <p>One private link confirms the configured owner. Then you will set the public name, profile, avatar, and banner before anything is indexed.</p>
-      {actionData && "sent" in actionData && actionData.sent ? <div className="setup-sent" role="status"><CheckCircle size={24} weight="fill" /><div><strong>Check your inbox.</strong><span>Open the newest link in this browser to continue setup.</span></div></div> : <Form method="post" className="setup-owner-form">
+      {actionData && "sent" in actionData && actionData.sent ? <div className="setup-sent" role="status"><CheckCircle size={24} weight="fill" /><div><strong>Check your inbox.</strong><span>If that is the owner email set for this site, a link is on its way. Open the newest one in this browser to continue setup. Nothing arriving? Check the address and try again.</span></div></div> : <Form method="post" className="setup-owner-form">
         <input type="hidden" name="intent" value="request-owner-link" />
         <label className="field"><span>Owner email</span><div><EnvelopeSimple size={19} /><input name="email" type="email" autoComplete="email" required placeholder="owner@example.com" /></div></label>
         {actionData && "error" in actionData && actionData.error ? <p className="form-error" role="alert">{actionData.error}</p> : null}
